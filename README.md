@@ -25,7 +25,8 @@ Prazne procesne varijable privremeno nadjačavaju `.env.local`; sama datoteka os
 
 ## Što je uključeno
 - responzivna početna stranica na hrvatskom jeziku
-- pretraživanje demonstracijskih i objavljenih oglasa
+- pretraživanje demonstracijskih i objavljenih oglasa te zasebne stranice detalja
+- uređivanje vlastitih platformnih oglasa uz zadržavanje statusa, bez ponovnog odobravanja
 - filteri po lokaciji, kategoriji i satima rada
 - objava s vrstom angažmana, studentskom/učeničkom satnicom ili mjesečnom plaćom te datumima rada
 - odvojena registracija tražitelja posla i poslodavaca, s imenom, prezimenom, e-mailom, lozinkom i potvrdom lozinke

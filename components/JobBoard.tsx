@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import type { Job } from "@/lib/jobs";
+import { demoJobs } from "@/lib/demo-jobs";
 import { useEffect, useMemo, useState } from "react";
 import JobPostForm from "@/components/JobPostForm";
 import { compensationLabel, workDatesLabel } from "@/lib/job-terms";
@@ -8,24 +11,12 @@ import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { Search, MapPin, Clock3, BriefcaseBusiness, UserRound, LogOut } from "lucide-react";
 
-type Job = {
-  id: string; title: string; company_name: string; city: string | null;
-  hours_per_day: number | null; salary_min: number | null; salary_max: number | null;
-  salary_period?:string; hourly_rate?:number|null; work_start_date?:string|null; work_end_date?:string|null;
-  employment_type: string; work_mode: string; category: string; description: string;
-  source_type: string; source_url: string | null; created_at: string;
-};
 
 function accountFromUser(user: User) {
   const name = user.user_metadata?.full_name;
   return { id: user.id, fullName: typeof name === "string" ? name.trim() : "" };
 }
 
-const demoJobs: Job[] = [
-  { id:"demo-1", title:"Administrativni djelatnik", company_name:"Primjer tvrtke", city:"Zagreb", hours_per_day:4, salary_min:650, salary_max:800, employment_type:"Ugovor o radu", work_mode:"U uredu", category:"Administracija", description:"Demonstracijski oglas. Nije stvarna ponuda za posao.", source_type:"platform", source_url:null, created_at:new Date().toISOString() },
-  { id:"demo-2", title:"Korisnička podrška", company_name:"Primjer Digital", city:"Osijek", hours_per_day:6, salary_min:850, salary_max:1000, employment_type:"Ugovor o radu", work_mode:"Rad od kuće", category:"Korisnička podrška", description:"Demonstracijski oglas. Nije stvarna ponuda za posao.", source_type:"partner", source_url:"https://example.com", created_at:new Date().toISOString() },
-  { id:"demo-3", title:"Prodajni asistent", company_name:"Primjer trgovine", city:"Split", hours_per_day:4, salary_min:600, salary_max:750, employment_type:"Ugovor o radu", work_mode:"Na lokaciji", category:"Trgovina", description:"Demonstracijski oglas. Nije stvarna ponuda za posao.", source_type:"platform", source_url:null, created_at:new Date().toISOString() }
-];
 
 export default function JobBoard() {
   const [jobs, setJobs] = useState<Job[]>(demoJobs);
@@ -67,12 +58,16 @@ export default function JobBoard() {
       });
       if (event === "SIGNED_IN" && session) setShowAuth(false);
     });
-    supabase.from("jobs").select("*").eq("status","published").order("created_at",{ascending:false}).then(({data,error}) => {
-      if (!active) return;
-      if (!error && data) setJobs(data as Job[]);
-      setLoading(false);
-    });
-    return () => { active = false; listener.subscription.unsubscribe(); };
+    const loadJobs = () => {
+      supabase.from("jobs").select("*").eq("status","published").or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).order("created_at",{ascending:false}).then(({data,error}) => {
+        if (!active) return;
+        if (!error && data) setJobs(data as Job[]);
+        setLoading(false);
+      });
+    };
+    loadJobs();
+    window.addEventListener("account-updated",loadJobs);
+    return () => { active = false; listener.subscription.unsubscribe();window.removeEventListener("account-updated",loadJobs); };
   }, [supabase]);
 
   const userId = user?.id;
@@ -213,7 +208,7 @@ export default function JobBoard() {
         <div className="jobMeta"><span><MapPin size={14}/>{job.city || "Hrvatska"}</span><span>{job.work_mode}</span></div>
         <div className="salary">{compensationLabel(job)}</div>
         <p>{job.employment_type}</p><p>{workDatesLabel(job)}</p>
-        <div className="cardBottom"><span className="source">{job.source_type==="platform"?"PosloviHR":"Vanjski izvor"}</span>{job.source_url?<a href={job.source_url} target="_blank" rel="noreferrer">Prijavi se ↗</a>:<button onClick={()=>setNotice("Prijava unutar PosloviHR-a bit će omogućena u sljedećoj fazi.")}>Detalji oglasa</button>}</div>
+        <div className="cardBottom"><span className="source">{job.source_type==="platform"?"PosloviHR":"Vanjski izvor"}</span><Link href={`/poslovi/${encodeURIComponent(job.id)}`}>Detalji oglasa →</Link></div>
       </article>)}</div>
       {filtered.length===0&&<div className="empty">Nema oglasa za odabrane kriterije. Pokušaj promijeniti filtere.</div>}
     </section>

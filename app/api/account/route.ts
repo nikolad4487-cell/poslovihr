@@ -7,7 +7,7 @@ export async function GET() {
   const {client,user,profile} = account;
   const [requests,jobs] = await Promise.all([
     client.from("employer_account_requests").select("id,company_name,status,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(1),
-    client.from("jobs").select("id,title,status,created_at").eq("employer_id",user.id).order("created_at",{ascending:false}).limit(50),
+    client.from("jobs").select("id,title,status,source_type,created_at").eq("employer_id",user.id).order("created_at",{ascending:false}).limit(50),
   ]);
   if (requests.error || jobs.error) return failure("Podaci računa nisu dostupni. Pokušaj ponovno.",503);
   const reasons = new Map<string,string>();

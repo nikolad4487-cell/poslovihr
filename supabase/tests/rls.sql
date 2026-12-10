@@ -209,6 +209,23 @@ select pg_temp.denied($$insert into public.jobs(employer_id,title,company_name,d
 select pg_temp.denied($$insert into public.jobs(employer_id,title,company_name,description,employment_type,salary_period,hourly_rate,salary_min,work_start_date) values(auth.uid(),'Mixed pay','Demo','Description','Učenički ugovor','hourly',6.50,1000,'2027-01-01')$$,'23514','cannot mix hourly rate and monthly salary');
 select pg_temp.denied($$insert into public.jobs(employer_id,title,company_name,description,hourly_rate,work_start_date) values(auth.uid(),'Wrong type','Demo','Description',6.50,'2027-01-01')$$,'23514','employment contract cannot use student rate');
 select pg_temp.denied($$update public.jobs set hourly_rate=-1 where title='Student pay'$$,'23514','negative hourly rate rejected');
+set local role service_role;
+set local request.jwt.claim.role = 'service_role';
+update public.jobs set status='published' where title='Monthly pay';
+set local role authenticated;
+set local request.jwt.claim.role = 'authenticated';
+update public.jobs set title='Edited published',salary_min=1100 where title='Monthly pay';
+select pg_temp.ok((select status='published' and salary_min=1100 from public.jobs where title='Edited published'),'employer edits own published job without reapproval');
+select pg_temp.denied($$update public.jobs set status='pending' where title='Edited published'$$,'42501','editing cannot change publication status');
+select pg_temp.denied($$update public.jobs set employer_id='00000000-0000-0000-0000-000000000004' where title='Edited published'$$,'42501','editing cannot transfer owner');
+set local role service_role;
+set local request.jwt.claim.role = 'service_role';
+update public.profiles set role='employer' where id='00000000-0000-0000-0000-000000000004';
+set local role authenticated;
+set local request.jwt.claim.role = 'authenticated';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-000000000004';
+with changed as (update public.jobs set title='Stolen job' where title='Edited published' returning id)
+ select pg_temp.ok((select count(*)=0 from changed),'employer cannot edit another employer job');
 reset role;
 select count(*) as passed_checks from results;
 rollback;

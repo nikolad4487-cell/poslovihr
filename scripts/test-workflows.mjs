@@ -8,7 +8,7 @@ import {once} from 'node:events';
 
 const ids={admin:'00000000-0000-0000-0000-000000000001',candidate:'00000000-0000-0000-0000-000000000002',employer:'00000000-0000-0000-0000-000000000003',forged:'00000000-0000-0000-0000-000000000004'};
 const target='10000000-0000-0000-0000-000000000001';
-let inserted, posted, rpcCalls=[];
+let inserted, posted, edited, rpcCalls=[];
 const roles=new Map([[ids.admin,'admin'],[ids.candidate,'job_seeker'],[ids.employer,'employer'],[ids.forged,'job_seeker']]);
 const users=new Map([...roles].map(([id])=>[id,{id,aud:'authenticated',role:'authenticated',email:'test@example.invalid',app_metadata:{provider:'email'},user_metadata:{full_name:'Test User',role:'admin'},created_at:new Date().toISOString()}]));
 function session(id){
@@ -32,7 +32,26 @@ const backend=createServer(async(req,res)=>{
     if(parsed.company_name==='Duplicate'){status=409;data={code:'23505',message:'Duplicate'};}
     else data={id:target,status:'pending'};
    }else data=[{id:target,user_id:ids.candidate,company_name:'Demo company',status:'pending',created_at:new Date().toISOString()}];
-  }else if(url.pathname==='/rest/v1/jobs'){if(req.method==='POST')posted=parsed;data=[];}
+  }else if(url.pathname==='/rest/v1/jobs'){
+   if(req.method==='POST')posted=parsed;
+   data=[];
+   const jobId=url.searchParams.get('id')?.replace('eq.','');
+   if(jobId?.startsWith('80000000-')) {
+    if(id===ids.employer&&url.searchParams.get('employer_id')==='eq.'+ids.employer&&!jobId.endsWith('000002')) {
+     const row={id:jobId,title:'Owner job',company_name:'Demo',description:'Original text',city:'Zagreb',hours_per_day:4,employment_type:'Ugovor o radu',salary_min:1000,salary_max:1500,work_start_date:'2027-01-01',work_end_date:null,source_type:jobId.endsWith('000003')?'partner':'platform',status:'published',updated_at:'2027-01-01T00:00:00Z',category:'Ostalo',work_mode:'Na lokaciji'};
+     if(req.method==='PATCH') {
+      edited=parsed;data=url.searchParams.get('updated_at')==='eq.2027-01-01T00:00:00Z'?[{id:jobId,status:'published',updated_at:'2027-01-02T00:00:00Z'}]:[];
+     }else data=[row];
+    }
+   }
+   if(jobId?.startsWith('90000000-')){
+    assert.equal(req.headers.authorization,'Bearer test-public-key');
+    assert.equal(url.searchParams.get('status'),'eq.published');
+    assert.ok(url.searchParams.get('or')?.includes('expires_at'));
+    if(jobId.endsWith('000006')){status=503;data={code:'TEST',message:'Backend unavailable'};}
+    else if(!jobId.endsWith('000004')) data=[{id:jobId,title:'Published detail job',company_name:'Demo company',city:'Zagreb',hours_per_day:4,hours_per_week:20,salary_min:null,salary_max:null,salary_period:'hourly',hourly_rate:6.5,work_start_date:'2027-01-01',work_end_date:null,employment_type:'Studentski ugovor',work_mode:'Na lokaciji',category:'Ostalo',description:jobId.endsWith('000002')?'PRIVATE_TEXT':'Full job description\n<script>alert(1)</script>',source_type:'partner',source_url:jobId.endsWith('000005')?'javascript:alert(1)':'https://example.com/job',created_at:'2026-12-10T12:00:00Z',status:jobId.endsWith('000002')?'pending':'published',expires_at:jobId.endsWith('000003')?'2000-01-01T00:00:00Z':null}];
+   }
+  }
   else if(url.pathname.startsWith('/rest/v1/rpc/')){
    assert.equal(req.headers.authorization,'Bearer test-service-key');
    rpcCalls.push({name:url.pathname.split('/').pop(),body:parsed});data=null;
@@ -99,6 +118,34 @@ try{
  assert.equal(posted.employer_id,ids.employer);assert.equal(posted.status,'pending');assert.equal(posted.salary_min,null);assert.equal(posted.hourly_rate,6.5);assert.equal(posted.work_end_date,null);checks++;
  status(await call('/api/jobs',{user:'employer',body:{...job,employment_type:'Ugovor o radu',salary_min:'1000',salary_max:'1500'}}),201);
  assert.equal(posted.salary_period,'monthly');assert.equal(posted.hourly_rate,null);checks++;
+ const ownJob='80000000-0000-0000-0000-000000000001';
+ const edits={...job,expected_updated_at:'2027-01-01T00:00:00Z',title:'Updated title',employer_id:ids.admin,status:'pending'};
+ status(await call('/api/jobs/'+ownJob),401);
+ status(await call('/api/jobs/'+ownJob,{user:'candidate'}),403);
+ status(await call('/api/jobs/'+ownJob,{user:'employer'}),200);
+ status(await call('/api/jobs/80000000-0000-0000-0000-000000000002',{user:'employer'}),404);
+ status(await call('/api/jobs/80000000-0000-0000-0000-000000000003',{user:'employer'}),403);
+ status(await call('/api/jobs/'+ownJob,{user:'candidate',method:'PATCH',body:edits}),403);
+ status(await call('/api/jobs/'+ownJob,{user:'employer',method:'PATCH',body:{...edits,expected_updated_at:''}}),400);
+ const saved=await call('/api/jobs/'+ownJob,{user:'employer',method:'PATCH',body:edits});status(saved,200);
+ assert.equal(saved.data.status,'published');assert.equal(edited.title,'Updated title');assert.equal(edited.employer_id,undefined);assert.equal(edited.status,undefined);assert.equal(edited.source_type,undefined);checks++;
+ status(await call('/api/jobs/'+ownJob,{user:'employer',method:'PATCH',body:{...edits,expected_updated_at:'2026-01-01T00:00:00Z'}}),409);
+ status(await call('/api/jobs/80000000-0000-0000-0000-000000000002',{user:'employer',method:'PATCH',body:edits}),404);
+ status(await call('/api/jobs/'+ownJob,{user:'employer',method:'PATCH',body:edits,origin:'https://other.invalid'}),403);
+ // Render real server pages against the local public-data fixture.
+ async function detail(suffix,expected,user){
+  const headers={};if(user)headers.Cookie='sb-127-auth-token=base64-'+Buffer.from(JSON.stringify(session(ids[user]))).toString('base64url');
+  const response=await fetch(base+'/poslovi/90000000-0000-0000-0000-'+suffix,{headers});
+  const html=await response.text();assert.equal(response.status,expected);checks++;return html;
+ }
+ const html=await detail('000000000001',200,'admin');
+ assert.ok(html.includes('Published detail job'));assert.ok(html.includes('Full job description'));assert.ok(html.includes('6,5 €/sat'));assert.ok(html.includes('https://example.com/job'));assert.ok(!html.includes('<script>alert(1)</script>'));checks++;
+ const privateHtml=await detail('000000000002',404,'admin');assert.ok(!privateHtml.includes('PRIVATE_TEXT'));checks++;
+ await detail('000000000003',404);await detail('000000000004',404);
+ const unsafe=await detail('000000000005',200);assert.ok(!unsafe.includes('href="javascript:'));checks++;
+ await detail('000000000006',500);
+ const missing=await fetch(base+'/poslovi/not-a-uuid');assert.equal(missing.status,404);checks++;
+ const demo=await fetch(base+'/poslovi/demo-1');assert.equal(demo.status,200);assert.ok((await demo.text()).includes('Demonstracijski oglas'));checks++;
  await stop();await start(false);
  status(await call('/api/admin',{user:'admin'}),200);
  status(await call('/api/admin/review',{user:'admin',body:{kind:'job',id:target,approve:true}}),503);

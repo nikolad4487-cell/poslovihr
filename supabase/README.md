@@ -115,3 +115,15 @@ Postojeći oglasi dobivaju NULL u novim poljima, bez izmišljanja datuma ili pre
 Satnica/plaća i datumi vide se na javnim karticama i u administratorskom pregledu. Početak rada razlikuje se od `expires_at`, koji označava istek oglasa.
 
 `npm run test:terms` provjerava validaciju i formatiranje iznosa/datuma. `npm run test:db` provjerava stvarna SQL ograničenja i RLS, a `npm run test:api` provjerava serversku validaciju i vlasništvo. Testovi ne kontaktiraju produkcijsku bazu.
+
+## Detalji i uređivanje oglasa
+
+Svaka kartica vodi na `/poslovi/ID`. Javna stranica prikazuje samo aktivne objavljene oglase, preko javnog ključa i bez nasljeđivanja vlasničkih ili administratorskih ovlasti. Nepostojeći, neobjavljeni i istekli oglasi vraćaju 404. Greška baze prikazuje zasebno stanje s mogućnošću ponovnog učitavanja. Demo oglasi imaju vlastite označene stranice. Opisi se prikazuju kao tekst, a vanjske poveznice dopuštaju samo HTTP/HTTPS bez ugrađenih korisničkih podataka. Interna predaja prijave još nije implementirana i nije prikazana kao dovršena funkcionalnost.
+
+Za uređivanje vlastitih oglasa jednom primijeni **samo novu** migraciju `migrations/20261210210000_employer_edit_jobs.sql`, nakon prethodnih migracija. Ne pokretati shemu ili ranije migracije ponovno. Ona proširuje UPDATE pravilo na vlastite platformne oglase odobrenog poslodavca. Vlasnik, izvor i status ostaju zaštićeni postojećim privilegijama stupaca. Brisanje je i dalje dopušteno samo za vlastite oglase na čekanju.
+
+Poslodavac u „Moj račun → Moji oglasi → Uredi oglas” može spremiti izmjene bez ponovnog odobravanja. Objavljen oglas ostaje objavljen; izmjena pending/rejected/expired oglasa sama po sebi ga ne objavljuje. Uvezeni oglasi nisu obuhvaćeni tim uređivanjem. Novi datum početka i valjani uvjeti plaćanja potrebni su i pri uređivanju starih oglasa.
+
+GET/PATCH `/api/jobs/ID` provjeravaju sesiju, employer ulogu i vlasništvo. PATCH prihvaća samo sadržajna polja, uz istu validaciju kao pri objavi. Poslani status ili vlasnik se ignoriraju. `expected_updated_at` štiti od prepisivanja paralelnih izmjena: zastarjeli obrazac dobiva 409 i treba ga ponovno otvoriti. Nakon spremanja osvježavaju se vlastiti oglasi i javni popis, a detalji se dohvaćaju bez trajnog cachea.
+
+Testovi zasebno pokrivaju javnu dostupnost detalja i HTML escaping, zabranu pristupa tuđem editoru, zadržavanje published statusa, nedopuštene promjene vlasništva i konflikt zastarjele verzije. Udaljena baza nije promijenjena tijekom razvoja.
