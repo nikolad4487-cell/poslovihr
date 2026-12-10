@@ -8,7 +8,7 @@ import {once} from 'node:events';
 
 const ids={admin:'00000000-0000-0000-0000-000000000001',candidate:'00000000-0000-0000-0000-000000000002',employer:'00000000-0000-0000-0000-000000000003',forged:'00000000-0000-0000-0000-000000000004'};
 const target='10000000-0000-0000-0000-000000000001';
-let inserted, rpcCalls=[];
+let inserted, posted, rpcCalls=[];
 const roles=new Map([[ids.admin,'admin'],[ids.candidate,'job_seeker'],[ids.employer,'employer'],[ids.forged,'job_seeker']]);
 const users=new Map([...roles].map(([id])=>[id,{id,aud:'authenticated',role:'authenticated',email:'test@example.invalid',app_metadata:{provider:'email'},user_metadata:{full_name:'Test User',role:'admin'},created_at:new Date().toISOString()}]));
 function session(id){
@@ -32,7 +32,7 @@ const backend=createServer(async(req,res)=>{
     if(parsed.company_name==='Duplicate'){status=409;data={code:'23505',message:'Duplicate'};}
     else data={id:target,status:'pending'};
    }else data=[{id:target,user_id:ids.candidate,company_name:'Demo company',status:'pending',created_at:new Date().toISOString()}];
-  }else if(url.pathname==='/rest/v1/jobs')data=[];
+  }else if(url.pathname==='/rest/v1/jobs'){if(req.method==='POST')posted=parsed;data=[];}
   else if(url.pathname.startsWith('/rest/v1/rpc/')){
    assert.equal(req.headers.authorization,'Bearer test-service-key');
    rpcCalls.push({name:url.pathname.split('/').pop(),body:parsed});data=null;
@@ -88,6 +88,17 @@ try{
  status(await call('/api/admin/review',{user:'admin',body:{kind:'job',id:target,approve:false,reason:' Missing details ',reviewer_id:ids.candidate}}),200);
  assert.deepEqual(rpcCalls.at(-1),{name:'review_job',body:{target_job_id:target,reviewer_id:ids.admin,approve:false,reason:'Missing details'}});checks++;
  status(await call('/api/admin/review',{user:'admin',body:{kind:'job',id:target,approve:true},origin:'https://other.invalid'}),403);
+ const job={title:'New job',company_name:'Demo',description:'Description',employment_type:'Studentski ugovor',hourly_rate:'6.50',work_start_date:'2027-01-01',work_end_date:''};
+ status(await call('/api/jobs',{body:job}),401);
+ status(await call('/api/jobs',{user:'candidate',body:job}),403);
+ status(await call('/api/jobs',{user:'employer',body:{...job,work_start_date:''}}),400);
+ status(await call('/api/jobs',{user:'employer',body:{...job,work_end_date:'2026-01-01'}}),400);
+ status(await call('/api/jobs',{user:'employer',body:{...job,hourly_rate:'-1'}}),400);
+ status(await call('/api/jobs',{user:'employer',body:{...job,work_start_date:'2027-99-99'}}),400);
+ status(await call('/api/jobs',{user:'employer',body:{...job,employer_id:ids.admin,status:'published',salary_min:'1000'}}),201);
+ assert.equal(posted.employer_id,ids.employer);assert.equal(posted.status,'pending');assert.equal(posted.salary_min,null);assert.equal(posted.hourly_rate,6.5);assert.equal(posted.work_end_date,null);checks++;
+ status(await call('/api/jobs',{user:'employer',body:{...job,employment_type:'Ugovor o radu',salary_min:'1000',salary_max:'1500'}}),201);
+ assert.equal(posted.salary_period,'monthly');assert.equal(posted.hourly_rate,null);checks++;
  await stop();await start(false);
  status(await call('/api/admin',{user:'admin'}),200);
  status(await call('/api/admin/review',{user:'admin',body:{kind:'job',id:target,approve:true}}),503);

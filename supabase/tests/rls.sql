@@ -1,4 +1,6 @@
 begin;
+-- Supply dates for older role-test fixtures; dropped before required-date tests.
+alter table public.jobs alter column work_start_date set default date '2027-01-01';
 create temporary table results(label text primary key);
 grant insert, select on results to anon, authenticated, service_role;
 create function pg_temp.ok(value boolean, label text) returns void language plpgsql as $$
@@ -187,5 +189,26 @@ select pg_temp.ok((select count(*)=0 from public.employer_account_requests where
 select pg_temp.denied($$insert into auth.users(id,raw_user_meta_data) values('00000000-0000-0000-0000-000000000012','{"account_type":"employer","company_name":" "}')$$,'22023','employer signup requires company');
 select pg_temp.ok((select count(*)=0 from auth.users where id='00000000-0000-0000-0000-000000000012'),'invalid signup rolls back auth user');
 select pg_temp.ok((select count(*)=0 from public.profiles where id='00000000-0000-0000-0000-000000000012'),'invalid signup rolls back profile');
+alter table public.jobs alter column work_start_date drop default;
+set local role service_role;
+set local request.jwt.claim.role = 'service_role';
+update public.profiles set role='employer' where id='00000000-0000-0000-0000-000000000003';
+set local role authenticated;
+set local request.jwt.claim.role = 'authenticated';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+select pg_temp.denied($$insert into public.jobs(employer_id,title,company_name,description) values(auth.uid(),'No dates','Demo','Description')$$,'42501','new employer job requires start date');
+insert into public.jobs(employer_id,title,company_name,description,work_start_date,salary_min,salary_max)
+ values(auth.uid(),'Monthly pay','Demo','Description','2027-01-01',1000,1500);
+select pg_temp.ok((select work_end_date is null and salary_min=1000 from public.jobs where title='Monthly pay'),'monthly job accepts optional end date');
+insert into public.jobs(employer_id,title,company_name,description,employment_type,salary_period,hourly_rate,work_start_date,work_end_date)
+ values(auth.uid(),'Student pay','Demo','Description','Studentski ugovor','hourly',6.50,'2027-01-01','2027-06-30'),
+ (auth.uid(),'Pupil pay','Demo','Description','Učenički ugovor','hourly',7,'2027-01-01',null);
+select pg_temp.ok((select count(*)=2 from public.jobs where title in ('Student pay','Pupil pay') and hourly_rate is not null and salary_min is null),'student and pupil rates saved separately');
+select pg_temp.denied($$insert into public.jobs(employer_id,title,company_name,description,work_start_date,work_end_date) values(auth.uid(),'Bad dates','Demo','Description','2027-06-01','2027-01-01')$$,'23514','end cannot precede start');
+select pg_temp.denied($$insert into public.jobs(employer_id,title,company_name,description,employment_type,salary_period,work_start_date) values(auth.uid(),'Missing rate','Demo','Description','Studentski ugovor','hourly','2027-01-01')$$,'23514','student rate required');
+select pg_temp.denied($$insert into public.jobs(employer_id,title,company_name,description,employment_type,salary_period,hourly_rate,salary_min,work_start_date) values(auth.uid(),'Mixed pay','Demo','Description','Učenički ugovor','hourly',6.50,1000,'2027-01-01')$$,'23514','cannot mix hourly rate and monthly salary');
+select pg_temp.denied($$insert into public.jobs(employer_id,title,company_name,description,hourly_rate,work_start_date) values(auth.uid(),'Wrong type','Demo','Description',6.50,'2027-01-01')$$,'23514','employment contract cannot use student rate');
+select pg_temp.denied($$update public.jobs set hourly_rate=-1 where title='Student pay'$$,'23514','negative hourly rate rejected');
+reset role;
 select count(*) as passed_checks from results;
 rollback;

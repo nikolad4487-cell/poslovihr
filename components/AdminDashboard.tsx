@@ -1,9 +1,10 @@
 "use client";
+import { compensationLabel, workDatesLabel, type JobTerms } from "@/lib/job-terms";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 type EmployerRequest = {id:string;user_id:string;company_name:string;created_at:string};
-type PendingJob = {id:string;employer_id:string;title:string;company_name:string;city:string|null;hours_per_day:number|null;salary_min:number|null;salary_max:number|null;category:string;work_mode:string;employment_type:string;description:string;expires_at:string|null};
+type PendingJob = JobTerms & {id:string;employer_id:string;title:string;company_name:string;city:string|null;hours_per_day:number|null;salary_min:number|null;salary_max:number|null;category:string;work_mode:string;employment_type:string;description:string;expires_at:string|null};
 export default function AdminDashboard() {
   const [data,setData] = useState<{requests:EmployerRequest[];jobs:PendingJob[]}|null>(null);
   const [error,setError] = useState("");
@@ -49,7 +50,7 @@ export default function AdminDashboard() {
       {data.jobs.map(job=><article className="reviewCard" key={job.id}>
         <h3>{job.title}</h3><p>{job.company_name} · {job.city||"Lokacija nije navedena"} · {job.hours_per_day??"—"} sati dnevno</p>
         <p>{job.category} · {job.work_mode} · {job.employment_type}</p>
-        <p>Plaća: {job.salary_min??"—"} – {job.salary_max??"—"} €</p>
+        <p>{compensationLabel(job)}</p><p>{workDatesLabel(job)}</p>
         <p className="jobDescription">{job.description}</p>
         <p>Istek: {job.expires_at||"Nije određen"}</p>
         <label htmlFor={`reason-${job.id}`}>Obrazloženje (obavezno za odbijanje)</label>

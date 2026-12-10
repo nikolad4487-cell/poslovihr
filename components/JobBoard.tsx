@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import JobPostForm from "@/components/JobPostForm";
+import { compensationLabel, workDatesLabel } from "@/lib/job-terms";
 import AccountPanel from "@/components/AccountPanel";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
@@ -9,6 +11,7 @@ import { Search, MapPin, Clock3, BriefcaseBusiness, UserRound, LogOut } from "lu
 type Job = {
   id: string; title: string; company_name: string; city: string | null;
   hours_per_day: number | null; salary_min: number | null; salary_max: number | null;
+  salary_period?:string; hourly_rate?:number|null; work_start_date?:string|null; work_end_date?:string|null;
   employment_type: string; work_mode: string; category: string; description: string;
   source_type: string; source_url: string | null; created_at: string;
 };
@@ -161,28 +164,6 @@ export default function JobBoard() {
     finally { setProfilePending(false); }
   }
 
-  async function submitJob(form: FormData) {
-    if (!supabase || !user) return setNotice("Za objavu oglasa potrebno je povezati bazu i prijaviti se.");
-    const payload = {
-      employer_id:user.id,
-      title:String(form.get("title") || ""),
-      company_name:String(form.get("company") || ""),
-      city:String(form.get("city") || ""),
-      hours_per_day:Number(form.get("hours") || 0) || null,
-      salary_min:Number(form.get("salary_min") || 0) || null,
-      salary_max:Number(form.get("salary_max") || 0) || null,
-      employment_type:String(form.get("employment_type") || "Ugovor o radu"),
-      work_mode:String(form.get("work_mode") || "Na lokaciji"),
-      category:String(form.get("category") || "Ostalo"),
-      description:String(form.get("description") || ""),
-      source_type:"platform",
-      status:"pending"
-    };
-    const {error} = await supabase.from("jobs").insert(payload);
-    setNotice(error ? error.message : "Oglas je poslan na provjeru administratoru.");
-    if (!error) {setShowPost(false);window.dispatchEvent(new Event("account-updated"));}
-  }
-
   async function logout() {
     if (supabase) await supabase.auth.signOut();
     setNotice("Odjavljeni ste.");
@@ -230,7 +211,8 @@ export default function JobBoard() {
         <div className="jobTop"><div className="companyMark">{job.company_name.slice(0,1).toUpperCase()}</div><span className="tag">{job.hours_per_day ? `${job.hours_per_day} h dnevno` : "Radno vrijeme po dogovoru"}</span></div>
         <h3>{job.title}</h3><p className="company">{job.company_name}</p>
         <div className="jobMeta"><span><MapPin size={14}/>{job.city || "Hrvatska"}</span><span>{job.work_mode}</span></div>
-        <div className="salary">{job.salary_min || job.salary_max ? `${job.salary_min ?? "—"} – ${job.salary_max ?? "—"} €` : "Plaća po dogovoru"}</div>
+        <div className="salary">{compensationLabel(job)}</div>
+        <p>{job.employment_type}</p><p>{workDatesLabel(job)}</p>
         <div className="cardBottom"><span className="source">{job.source_type==="platform"?"PosloviHR":"Vanjski izvor"}</span>{job.source_url?<a href={job.source_url} target="_blank" rel="noreferrer">Prijavi se ↗</a>:<button onClick={()=>setNotice("Prijava unutar PosloviHR-a bit će omogućena u sljedećoj fazi.")}>Detalji oglasa</button>}</div>
       </article>)}</div>
       {filtered.length===0&&<div className="empty">Nema oglasa za odabrane kriterije. Pokušaj promijeniti filtere.</div>}
@@ -283,6 +265,6 @@ export default function JobBoard() {
         <button className="btn primary" disabled={profilePending}>{profilePending?"Spremanje…":"Spremi ime i prezime"}</button>
       </form>
     </div>}
-    {showPost&&<div className="modalBackdrop"><form className="modal wide" action={submitJob}><button type="button" className="close" onClick={()=>setShowPost(false)}>×</button><h2>Objavi oglas za posao</h2><p>Oglas će biti poslan administratoru na provjeru prije objave.</p><div className="formGrid"><input name="title" required placeholder="Naziv radnog mjesta"/><input name="company" required placeholder="Naziv tvrtke"/><input name="city" placeholder="Grad"/><input name="hours" type="number" min="1" max="12" placeholder="Sati dnevno"/><input name="salary_min" type="number" min="0" placeholder="Minimalna plaća (€)"/><input name="salary_max" type="number" min="0" placeholder="Maksimalna plaća (€)"/><select name="category"><option>Administracija</option><option>Trgovina</option><option>Ugostiteljstvo</option><option>IT</option><option>Ostalo</option></select><select name="work_mode"><option>Na lokaciji</option><option>Hibridno</option><option>Rad od kuće</option></select></div><textarea name="description" required placeholder="Opis posla, uvjeti i način prijave"/><button className="btn primary">Pošalji oglas na provjeru</button></form></div>}
+    {showPost&&<JobPostForm onClose={()=>setShowPost(false)} onPosted={()=>{setShowPost(false);setNotice("Oglas je poslan na provjeru administratoru.");window.dispatchEvent(new Event("account-updated"));}}/>}
   </main>;
 }

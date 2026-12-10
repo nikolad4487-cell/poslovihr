@@ -27,6 +27,7 @@ Prazne procesne varijable privremeno nadjačavaju `.env.local`; sama datoteka os
 - responzivna početna stranica na hrvatskom jeziku
 - pretraživanje demonstracijskih i objavljenih oglasa
 - filteri po lokaciji, kategoriji i satima rada
+- objava s vrstom angažmana, studentskom/učeničkom satnicom ili mjesečnom plaćom te datumima rada
 - odvojena registracija tražitelja posla i poslodavaca, s imenom, prezimenom, e-mailom, lozinkom i potvrdom lozinke
 - poslodavačka registracija dodatno traži naziv tvrtke; svi računi koriste zajedničku prijavu e-mailom/lozinkom
 - prikaz imena i prezimena nakon prijave i zatvaranje obrasca nakon stvaranja sesije

@@ -100,3 +100,18 @@ Za automatsko stvaranje poslodavačkog zahtjeva potrebno je jednom primijeniti *
 Ako Supabase traži potvrdu e-maila, obrazac prikazuje upute za potvrdu i ne tvrdi da je korisnik prijavljen. Nakon stvaranja sesije obrazac se zatvara, a poslodavcu se prikazuje status zahtjeva. Ovi obrasci ne potvrđuju automatski identitet ili pravni status tvrtke.
 
 Lokalne provjere nakon ove izmjene: 78 PostgreSQL provjera te provjere obrazaca u pregledniku sa simuliranim Supabase odgovorima. Udaljena migracija i prava registracija na hostingu provjeravaju se zasebno.
+
+
+## Satnica, plaća i datumi rada
+
+Za nova polja jednom primijeni **samo novu** migraciju `migrations/20261210200000_job_pay_and_dates.sql`, nakon prethodnih migracija. Ona dodaje `hourly_rate`, `work_start_date` i `work_end_date`, odgovarajuće privilegije i provjere. Ne pokretati shemu ili ranije migracije ponovno.
+
+Objava ide kroz `/api/jobs`: server provjerava sesiju i employer ulogu, sam određuje vlasnika i pending status te validira iznose i datume. Nova objava zahtijeva datum početka rada, dok završetak može ostati prazan. Završetak ne smije prethoditi početku; isti dan je dopušten. Autentificirani izravni INSERT također zahtijeva datum početka kroz RLS.
+
+Za Studentski ugovor i Učenički ugovor satnica je obavezna i sprema se odvojeno od raspona mjesečne plaće. Za Ugovor o radu mogu se navesti minimalna i maksimalna mjesečna plaća; ako nisu navedene, prikazuje se plaća po dogovoru. Iznosi su nenegativni i imaju najviše dvije decimale. Sustav ne određuje zakonsku minimalnu satnicu niti bruto/neto tretman.
+
+Postojeći oglasi dobivaju NULL u novim poljima, bez izmišljanja datuma ili pretvaranja plaća u satnice. Postojeći podaci se ne brišu. Ograničenje studentskog obračuna dodano je kao NOT VALID radi očuvanja mogućih starih redaka; ono se ipak provjerava pri novim INSERT/UPDATE operacijama. Stare studentske oglase bez satnice treba zasebno pregledati i dopuniti prije izmjene ili moderacije. Service-role uvoz i dalje može imati stare oglase bez početnog datuma; taj ključ nije dostupan običnim korisnicima.
+
+Satnica/plaća i datumi vide se na javnim karticama i u administratorskom pregledu. Početak rada razlikuje se od `expires_at`, koji označava istek oglasa.
+
+`npm run test:terms` provjerava validaciju i formatiranje iznosa/datuma. `npm run test:db` provjerava stvarna SQL ograničenja i RLS, a `npm run test:api` provjerava serversku validaciju i vlasništvo. Testovi ne kontaktiraju produkcijsku bazu.

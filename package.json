@@ -11,7 +11,8 @@
     "start": "next start",
     "lint": "eslint .",
     "test:db": "bash scripts/test-db.sh",
-    "test:api": "node scripts/test-workflows.mjs"
+    "test:api": "node scripts/test-workflows.mjs",
+    "test:terms": "node scripts/test-job-terms.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",
