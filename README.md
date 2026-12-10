@@ -4,7 +4,7 @@ Ovo je početni kodni temelj za PosloviHR: Next.js web aplikacija, Supabase aute
 
 ## Stanje dostavljenog projekta
 
-Detaljan pregled i rezultate provjera vidi u [ANALIZA.md](./ANALIZA.md). Ovaj skup datoteka ne sadrži migraciju navedenu u koraku 5 ni RPC-jeve opisane u odjeljku 4; ti opisi nisu potvrda da su implementirani. Nemoj primjenjivati ove upute na produkcijsku bazu bez zasebne provjere migracija i sigurnosnih pravila.
+Početni pregled vidi u [ANALIZA.md](./ANALIZA.md), a aktualnu bazu i pravila pristupa u [supabase/README.md](./supabase/README.md). Migracija i service-only RPC-jevi sada postoje i lokalno su testirani; nisu primijenjeni na udaljeni Supabase. Administratorske server rute i sučelje još nisu implementirani. Produkcijsku bazu ne povezivati prije provjere na odvojenom razvojnom projektu.
 
 Za provjereno lokalno pokretanje bez pristupa Supabaseu (Bash, Node.js 22+):
 

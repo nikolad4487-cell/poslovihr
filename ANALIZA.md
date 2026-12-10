@@ -1,5 +1,9 @@
 # PosloviHR — analiza i provjere, 10. prosinca 2026.
 
+## Naknadna faza: baza i RLS
+
+Dodana je ranije nedostajuća migracija, kontrola zahtjeva i uloga te izolirani PostgreSQL testovi. Aktualni opis nalazi se u `supabase/README.md`. Donji nalazi predstavljaju početno stanje prije te faze; navodi o nedostajućoj migraciji i njezinim pravilima više nisu aktualni. Udaljena baza i autentifikacija i dalje nisu provjereni.
+
 ## Opseg i podrijetlo
 
 Prazan checkout dopunjen je ranije priloženim konfiguracijskim datotekama i nedostajućim datotekama iz ZIP-a. Konfiguracijske datoteke iz ZIP-a razlikuju se od ranijih priloga; raniji prilozi su sačuvani. Git repozitorij nema početni commit. Produkcijska baza nije kontaktirana niti je SQL izvršen.
