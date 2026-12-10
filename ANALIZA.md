@@ -1,5 +1,9 @@
 # PosloviHR — analiza i provjere, 10. prosinca 2026.
 
+## Naknadna faza: poslodavci i moderacija
+
+Dodani su zahtjevi poslodavaca, prikaz vlastitih oglasa, `/admin`, sigurne serverske rute i migracija moderacije oglasa. Lokalni testovi i konfiguracija opisani su u `supabase/README.md`. Povijesni nalazi u nastavku nisu popis aktualno implementiranih mogućnosti. Produkcijska aktivacija još traži novu migraciju, serverski ključ i prvog administratora.
+
 ## Naknadna faza: baza i RLS
 
 Dodana je ranije nedostajuća migracija, kontrola zahtjeva i uloga te izolirani PostgreSQL testovi. Aktualni opis nalazi se u `supabase/README.md`. Donji nalazi predstavljaju početno stanje prije te faze; navodi o nedostajućoj migraciji i njezinim pravilima više nisu aktualni. Udaljena baza i autentifikacija i dalje nisu provjereni.

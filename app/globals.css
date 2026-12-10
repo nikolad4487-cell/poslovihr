@@ -5,3 +5,5 @@
 @media(max-width:540px){.nav{height:68px}.brand{font-size:21px}.navActions .btn{font-size:12px;padding:9px}.hero{border-radius:17px}.hero h1{font-size:35px}.searchPanel{flex-direction:column}.searchPanel label+label{border-left:0;border-top:1px solid var(--line)}.quickGrid,.jobGrid{grid-template-columns:1fr}.section h2{font-size:21px}.formGrid{grid-template-columns:1fr}.filters label{min-width:100%}}
 
 .modal{max-height:calc(100dvh - 36px);overflow-y:auto}.modal label{font-size:13px;font-weight:600}.modal button:disabled{opacity:.65;cursor:wait}
+
+.accountForm{display:flex;flex-direction:column;gap:12px}.accountJob,.reviewActions{display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap}.accountJob{padding:12px 0;border-bottom:1px solid var(--line)}.adminPage{padding-top:32px;padding-bottom:48px}.reviewCard{padding:22px;border:1px solid var(--line);border-radius:14px;background:white;margin:20px 0;overflow-wrap:anywhere}.reviewCard textarea{display:block;width:100%;min-height:80px;margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:8px}.jobDescription{white-space:pre-wrap}.reviewCard p{line-height:1.6}.navActions{flex-wrap:wrap}

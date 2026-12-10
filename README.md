@@ -4,7 +4,7 @@ Ovo je početni kodni temelj za PosloviHR: Next.js web aplikacija, Supabase aute
 
 ## Stanje dostavljenog projekta
 
-Početni pregled vidi u [ANALIZA.md](./ANALIZA.md), a aktualnu bazu i pravila pristupa u [supabase/README.md](./supabase/README.md). Migracija i service-only RPC-jevi sada postoje i lokalno su testirani; nisu primijenjeni na udaljeni Supabase. Administratorske server rute i sučelje još nisu implementirani. Produkcijsku bazu ne povezivati prije provjere na odvojenom razvojnom projektu.
+Početni pregled vidi u [ANALIZA.md](./ANALIZA.md), a aktualnu bazu i pravila pristupa u [supabase/README.md](./supabase/README.md). Migracija i service-only RPC-jevi sada postoje i lokalno su testirani; nisu primijenjeni na udaljeni Supabase. Administratorske server rute i sučelje su dodani; za aktivaciju slijedi aktualne upute u `supabase/README.md`. Produkcijsku bazu ne povezivati prije provjere na odvojenom razvojnom projektu.
 
 Za provjereno lokalno pokretanje bez pristupa Supabaseu (Bash, Node.js 22+):
 
@@ -58,10 +58,10 @@ Bez Supabase konfiguracije stranica se može otvoriti u demo načinu, ali regist
 Klijentske varijable su `NEXT_PUBLIC_SUPABASE_URL` i `NEXT_PUBLIC_SUPABASE_ANON_KEY`. `.env.local` je ignoriran u Gitu; `.env.example` sadrži samo primjere. Nikada ne stavljaj service-role key u `NEXT_PUBLIC_*` varijable ili frontend. U produkciji podesi SMTP i domenu za potvrdu e-pošte.
 
 ## 4. Uloge i objavljivanje
-Novi računi uvijek dobivaju ulogu `job_seeker`. Odabir poslodavca pri registraciji stvara samo zahtjev na čekanju. Migracija dodaje privatne zahtjeve, javne podatke tvrtke u odvojenu tablicu, `bootstrap_first_admin` (jednokratno) i `review_employer_account_request` RPC-jeve; oba mogu pozvati samo `service_role`. Zahtjev poslodavca dodatno provjerava administratorski profil recenzenta. Aplikacija još nema administratorskog sučelja/server rute koja koristi te RPC-jeve; to treba dodati prije operativne uporabe. Oglas koji poslodavac pošalje ima status `pending` i mora ga administrator odobriti prije objave.
+Novi računi uvijek dobivaju ulogu `job_seeker`. Prijavljeni kandidat preko gumba „Postani poslodavac” šalje zahtjev na čekanju. Migracija dodaje privatne zahtjeve, javne podatke tvrtke u odvojenu tablicu, `bootstrap_first_admin` (jednokratno) i `review_employer_account_request` RPC-jeve; oba mogu pozvati samo `service_role`. Zahtjev poslodavca dodatno provjerava administratorski profil recenzenta. Administratorsko sučelje `/admin` i serverske rute koriste te RPC-jeve nakon provjere sesije i uloge. Aktivacija zahtijeva postavke opisane u `supabase/README.md`. Oglas koji poslodavac pošalje ima status `pending` i mora ga administrator odobriti prije objave.
 
 ## 5. Što još treba dovršiti prije produkcije
-- administratorsko sučelje i sigurno odobravanje oglasa
+- aktivacija i provjera administracije na hostingu: nova migracija, serverski ključ i prvi administrator
 - provjera poslodavaca i verifikacija e-maila/tvrtke
 - interna prijava s uploadom životopisa u privatni Storage bucket
 - spremanje favorita povezano s bazom (UI trenutno samo demonstrira osnovni prikaz)

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import AccountPanel from "@/components/AccountPanel";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
-import { Search, MapPin, Clock3, BriefcaseBusiness, UserRound, Plus, LogOut } from "lucide-react";
+import { Search, MapPin, Clock3, BriefcaseBusiness, UserRound, LogOut } from "lucide-react";
 
 type Job = {
   id: string; title: string; company_name: string; city: string | null;
@@ -172,7 +173,7 @@ export default function JobBoard() {
     };
     const {error} = await supabase.from("jobs").insert(payload);
     setNotice(error ? error.message : "Oglas je poslan na provjeru administratoru.");
-    if (!error) setShowPost(false);
+    if (!error) {setShowPost(false);window.dispatchEvent(new Event("account-updated"));}
   }
 
   async function logout() {
@@ -184,7 +185,7 @@ export default function JobBoard() {
     <header className="nav">
       <a className="brand" href="#"><span className="brandIcon"><BriefcaseBusiness size={22}/></span>Poslovi<span>HR</span></a>
       <div className="navActions">
-        {user ? <><span className="userEmail">{user.fullName || <button className="linkButton" onClick={()=>{setProfileError("");setShowProfile(true)}}>Dodaj ime i prezime</button>}</span><button className="btn ghost" onClick={()=>setShowPost(true)}><Plus size={16}/> Objavi oglas</button><button className="iconBtn" onClick={logout} aria-label="Odjava"><LogOut size={18}/></button></> :
+        {user ? <><span className="userEmail">{user.fullName || <button className="linkButton" onClick={()=>{setProfileError("");setShowProfile(true)}}>Dodaj ime i prezime</button>}</span><AccountPanel key={user.id} onPost={()=>setShowPost(true)}/><button className="iconBtn" onClick={logout} aria-label="Odjava"><LogOut size={18}/></button></> :
           <button className="btn outline" onClick={()=>{setAuthMessage(null);setShowAuth(true)}}><UserRound size={16}/> Prijava / Registracija</button>}
       </div>
     </header>

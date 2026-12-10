@@ -8,7 +8,7 @@ Svi novi i prethodno postojeći računi bez profila dobivaju `job_seeker`; koris
 
 `bootstrap_first_admin(target_user_id)` jednom dodjeljuje ulogu prvom administratoru, uz zaključavanje tablice radi konkurentnih poziva. `review_employer_account_request(request_id, reviewer_id, approve)` provjerava da recenzent ima administratorsku ulogu i zaključava zahtjev/profil tijekom obrade. Obje funkcije smije pozivati samo pouzdani server sa `service_role` autentifikacijom. Server mora iz provjerene sesije izvesti `reviewer_id`, nikad ga prihvatiti kao dokaz ovlasti iz korisničkog zahtjeva. Service-role ključ nikad ne stavljati u browser ili NEXT_PUBLIC varijablu.
 
-Administratorske server rute i sučelje još nisu implementirani. Sama administratorska sesija može čitati zahtjeve i sve oglase, ali ne može iz browsera dodjeljivati uloge ili objavljivati oglase. Moderacija oglasa ostaje sljedeći zasebni korak.
+Administratorske server rute i sučelje sada su implementirani. Sama administratorska sesija može čitati zahtjeve i sve oglase, ali odluke prolaze kroz provjereni server i service-only RPC. Postupak aktivacije opisan je u nastavku.
 
 ## Lokalno testiranje bez pristupa udaljenoj bazi
 
@@ -37,7 +37,53 @@ Ova migracija nije daljinski izvršena. Za lokalne testove nisu potrebne tajne n
 - Anonimno: samo aktivni objavljeni oglasi i javni podaci tvrtki.
 - Kandidat: svoj profil, svoje prijave i favorite; prijava samo na aktivan interni oglas. Ne može odabrati status prijave ili pretplate, promovirati se ili čitati tuđe prijave.
 - Poslodavac: unos oglasa u pending statusu i izmjena/brisanje vlastitih pending oglasa. Ne može odobriti oglas. Prijave na njegove oglase dostupne su samo dok ima ulogu poslodavca.
-- Administrator: pregled svih oglasa i zahtjeva. Server kontrolira odluke o ulogama; još nema aplikacijskog postupka moderacije oglasa.
+- Administrator: pregled svih oglasa i zahtjeva. Server kontrolira odluke o ulogama i moderaciju oglasa.
 - Service role: pouzdana serverska granica koja zaobilazi RLS. Zahtijeva zasebnu provjeru sesije i ovlasti u budućim server rutama.
 
 SQL ne zamjenjuje validaciju, ograničavanje učestalosti zahtjeva i provjeru poslodavaca u aplikaciji. Životopisi još nemaju Storage pravila; ne spremati stvarne datoteke u javni bucket. Naplata, agregiranje i promjene poslovnih funkcionalnosti nisu dio ove faze.
+
+## Aktualno: zahtjevi i administracija
+
+Aplikacija sada ima **Postani poslodavac**, pregled vlastitih oglasa i `/admin`. Server provjerava stvarnu Supabase sesiju i ulogu iz `profiles` pri svakom zahtjevu; korisnički metapodaci nisu dokaz administratorske uloge. Kandidat ne može sam odabrati podnositelja zahtjeva. Recenzent se izvodi iz provjerene serverske sesije, bez obzira na podatke poslane iz browsera.
+
+Za ovaj korak na postojećoj bazi primjenjuje se **samo nova** migracija `migrations/20261210180000_job_moderation.sql`, jednom, nakon ranije migracije. Ona dodaje `job_reviews` i service-only `review_job` RPC. Nemoj ponovno izvršavati `schema.sql` ili staru migraciju. Napravi sigurnosnu kopiju postojeće baze prije primjene u projektu sa stvarnim podacima. U ovom radu nisu izvršene promjene udaljene baze.
+
+Odobravanje oglasa zahtijeva aktivnu employer ulogu vlasnika, valjan sadržaj i oglas koji nije istekao. Odluka i recenzent zapisuju se transakcijski; ponovna obrada istog oglasa nije dopuštena. Za odbijanje oglasa potrebno je obrazloženje; poslodavac ga vidi uz svoj oglas. Provjera stvarne tvrtke i podnositelja ostaje ručni posao administratora.
+
+### Potrebne postavke na Vercelu
+
+Uz postojeće javne Supabase varijable postavi **`SUPABASE_SERVICE_ROLE_KEY`** kao serversku, osjetljivu varijablu za Production. Vrijednost upiši izravno u postavke hostinga; nemoj je slati u chat ili spremati u repozitorij. Ne dodavati prefiks NEXT_PUBLIC. Preview deployment ne povezivati s produkcijskom bazom i njezinim service-role ključem. Nakon promjene varijabli pokreni novi deployment.
+
+Ako ključ nedostaje, serverski endpoint odbija odluke sa statusom 503; administratorski pregled i dalje može raditi. Pristup `/admin` sam po sebi ne daje ovlasti.
+
+### Prvi administrator
+
+Vlasnik projekta prvo identificira vlastiti račun u Supabase Authentication → Users i njegov UUID. Ne koristiti tuđi račun. U pouzdanom serverskom terminalu s već sigurno postavljenim varijablama može jednom pokrenuti:
+
+```bash
+node scripts/bootstrap-admin.mjs VLASTITI_AUTH_USER_UUID
+```
+
+Skripta ne učitava `.env.local` automatski i ne ispisuje tajne. Ako administrator već postoji, bootstrap se neće ponoviti. Ne postoji javni HTTP endpoint za stvaranje prvog administratora. Nakon postavljanja uloge osvježi aplikaciju i otvori `/admin`.
+
+Alternativa za vlasnika bez serverskog terminala jest vlastiti Supabase SQL Editor. Zamijeni UUID isključivo ID-jem svojeg postojećeg računa pa pokreni samo ovu kratku transakciju:
+
+```sql
+begin;
+set local request.jwt.claim.role = 'service_role';
+select public.bootstrap_first_admin('VLASTITI_AUTH_USER_UUID'::uuid);
+commit;
+```
+
+To je jednokratna administratorska operacija u SQL Editoru, ne kod za browser ili javnu API rutu. Ne pokreći shemu ponovno.
+
+### Provjere
+
+```bash
+npm run test:db
+npm run test:api
+```
+
+Testovi baze pokrivaju stvarni izolirani PostgreSQL/RLS, uključujući moderaciju. HTTP testovi pokreću privremeni Next server i lokalnu simulaciju Supabasea te provjeravaju autentifikaciju, uloge, validaciju, podmetanje recenzenta, zabranu zahtjeva s drugog origina i ponašanje bez serverskog ključa. Ne koriste udaljenu bazu ni stvarne tajne. Ne pokretati paralelno s buildom ili drugim dev procesom iz istog checkouta jer dijele `.next`.
+
+Lokalni testovi nisu potvrda da su migracija, ključ i prvi administrator postavljeni na Vercelu/Supabaseu. Na stvarnom projektu još treba potvrditi cijeli postupak testnim računima. SMTP, stvarni dokumenti tvrtki i produkcijska autentifikacija nisu obuhvaćeni simulacijom.

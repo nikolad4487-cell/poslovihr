@@ -145,7 +145,37 @@ select pg_temp.ok((select count(*)=5 from public.jobs),'admin can inspect all jo
 select pg_temp.ok((select count(*)=2 from public.employer_account_requests),'admin can inspect requests');
 select pg_temp.denied($$update public.jobs set status='published' where status='pending'$$,'42501','admin client cannot bypass server moderation');
 select pg_temp.denied($$select public.review_employer_account_request(gen_random_uuid(),auth.uid(),true)$$,'42501','admin client cannot invoke service RPC');
+-- Moderation uses the verified service boundary and records an audit row.
+select pg_temp.denied($$select public.review_job('10000000-0000-0000-0000-000000000004',auth.uid(),true,'')$$,'42501','admin client cannot invoke job RPC');
+set local role service_role;
+set local request.jwt.claim.role = 'service_role';
+select pg_temp.denied($$select public.review_job('10000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000002',true,'')$$,'42501','job reviewer must be admin');
+select public.review_job('10000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000001',true,'Checked');
+select pg_temp.ok((select status='published' and published_at is not null from public.jobs where id='10000000-0000-0000-0000-000000000004'),'review publishes job');
+select pg_temp.ok((select count(*)=1 from public.job_reviews where approved),'job approval audited');
+select pg_temp.denied($$select public.review_job('10000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000001',false,'Too late')$$,'P0001','cannot review job twice');
+select pg_temp.denied($$select public.review_job((select id from public.jobs where title='Edited'),'00000000-0000-0000-0000-000000000001',false,'')$$,'P0001','rejection requires reason');
+select public.review_job((select id from public.jobs where title='Edited'),'00000000-0000-0000-0000-000000000001',false,'Missing details');
+select pg_temp.ok((select status='rejected' from public.jobs where title='Edited'),'review rejects job');
+select pg_temp.ok((select count(*)=1 from public.job_reviews where not approved and reason='Missing details'),'rejection audited with reason');
+insert into public.jobs(id,employer_id,title,company_name,description,status,expires_at) values
+ ('10000000-0000-0000-0000-000000000005','00000000-0000-0000-0000-000000000003','Stale','Demo','Description','pending',now()-interval '1 day');
+select pg_temp.denied($$select public.review_job('10000000-0000-0000-0000-000000000005','00000000-0000-0000-0000-000000000001',true,'')$$,'P0001','cannot publish expired job');
+update public.profiles set role='job_seeker' where id='00000000-0000-0000-0000-000000000003';
+update public.jobs set expires_at=null where id='10000000-0000-0000-0000-000000000005';
+select pg_temp.denied($$select public.review_job('10000000-0000-0000-0000-000000000005','00000000-0000-0000-0000-000000000001',true,'')$$,'P0001','cannot publish for demoted employer');
+set local role anon;
+set local request.jwt.claim.role = 'anon';
+set local request.jwt.claim.sub = '';
+select pg_temp.denied('select * from public.job_reviews','42501','anonymous cannot read moderation audit');
+select pg_temp.ok((select count(*)=1 from public.jobs where id='10000000-0000-0000-0000-000000000004'),'approved job becomes public');
+select pg_temp.ok((select count(*)=0 from public.jobs where title='Edited'),'rejected job not public');
+set local role authenticated;
+set local request.jwt.claim.role = 'authenticated';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
+select pg_temp.ok((select count(*)=0 from public.job_reviews),'candidate cannot read audit');
+select pg_temp.denied($$insert into public.job_reviews(job_id,reviewer_id,approved) values('10000000-0000-0000-0000-000000000004',auth.uid(),true)$$,'42501','client cannot forge audit');
 reset role;
-select pg_temp.ok((select count(*)=7 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and c.relrowsecurity),'all seven tables have RLS');
+select pg_temp.ok((select count(*)=8 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and c.relrowsecurity),'all eight tables have RLS');
 select count(*) as passed_checks from results;
 rollback;

@@ -10,7 +10,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test:db": "bash scripts/test-db.sh"
+    "test:db": "bash scripts/test-db.sh",
+    "test:api": "node scripts/test-workflows.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",
