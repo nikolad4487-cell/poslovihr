@@ -37,6 +37,7 @@ export default function JobBoard() {
   const [profilePending, setProfilePending] = useState(false);
   const [showPost, setShowPost] = useState(false);
   const [authMode, setAuthMode] = useState<"login"|"signup">("signup");
+  const [registrationType, setRegistrationType] = useState<"job_seeker"|"employer">("job_seeker");
   const [authPending, setAuthPending] = useState(false);
   const [authMessage, setAuthMessage] = useState<{text:string; error:boolean} | null>(null);
   const [notice, setNotice] = useState("");
@@ -102,9 +103,14 @@ export default function JobBoard() {
     const password = String(form.get("password") || "");
     const firstName = String(form.get("first_name") || "").trim();
     const lastName = String(form.get("last_name") || "").trim();
+    const companyName = String(form.get("company_name") || "").trim();
     if (authMode === "signup") {
       if (!firstName || !lastName) {
         setAuthMessage({text:"Unesi ime i prezime.", error:true});
+        return;
+      }
+      if (registrationType === "employer" && (companyName.length < 2 || companyName.length > 200)) {
+        setAuthMessage({text:"Unesi naziv tvrtke od 2 do 200 znakova.", error:true});
         return;
       }
       if (password !== String(form.get("password_confirm") || "")) {
@@ -116,7 +122,8 @@ export default function JobBoard() {
     try {
       const result = authMode === "signup"
         ? await supabase.auth.signUp({email,password,options:{data:{
-          first_name:firstName, last_name:lastName, full_name:`${firstName} ${lastName}`
+          first_name:firstName, last_name:lastName, full_name:`${firstName} ${lastName}`,
+          account_type:registrationType, ...(registrationType === "employer" ? {company_name:companyName} : {})
         }}})
         : await supabase.auth.signInWithPassword({email,password});
       if (result.error) {
@@ -124,9 +131,9 @@ export default function JobBoard() {
       } else if (result.data.session) {
         setUser(accountFromUser(result.data.session.user));
         setShowAuth(false);
-        setNotice("Uspješna prijava.");
+        setNotice(authMode === "signup" && registrationType === "employer" ? "Račun je izrađen. Zahtjev poslodavca čeka odobrenje administratora." : "Uspješna prijava.");
       } else {
-        setAuthMessage({text:"Registracija je zaprimljena. Provjeri e-poštu za potvrdu računa, zatim se prijavi.", error:false});
+        setAuthMessage({text:registrationType === "employer" ? "Registracija je zaprimljena. Potvrdi e-mail i prijavi se. Zahtjev poslodavca čeka odobrenje administratora." : "Registracija je zaprimljena. Provjeri e-poštu za potvrdu računa, zatim se prijavi.", error:false});
       }
     } catch {
       setAuthMessage({text:"Povezivanje nije uspjelo. Pokušaj ponovno.", error:true});
@@ -186,7 +193,11 @@ export default function JobBoard() {
       <a className="brand" href="#"><span className="brandIcon"><BriefcaseBusiness size={22}/></span>Poslovi<span>HR</span></a>
       <div className="navActions">
         {user ? <><span className="userEmail">{user.fullName || <button className="linkButton" onClick={()=>{setProfileError("");setShowProfile(true)}}>Dodaj ime i prezime</button>}</span><AccountPanel key={user.id} onPost={()=>setShowPost(true)}/><button className="iconBtn" onClick={logout} aria-label="Odjava"><LogOut size={18}/></button></> :
-          <button className="btn outline" onClick={()=>{setAuthMessage(null);setShowAuth(true)}}><UserRound size={16}/> Prijava / Registracija</button>}
+          <>
+            <button className="btn outline" onClick={()=>{setAuthMessage(null);setAuthMode("login");setShowAuth(true)}}><UserRound size={16}/> Prijava</button>
+            <button className="btn outline" onClick={()=>{setAuthMessage(null);setRegistrationType("job_seeker");setAuthMode("signup");setShowAuth(true)}}>Tražim posao</button>
+            <button className="btn primary" onClick={()=>{setAuthMessage(null);setRegistrationType("employer");setAuthMode("signup");setShowAuth(true)}}>Za poslodavce</button>
+          </>}
       </div>
     </header>
 
@@ -231,13 +242,21 @@ export default function JobBoard() {
     {showAuth&&<div className="modalBackdrop">
       <form className="modal" onSubmit={event=>{event.preventDefault(); if (!authPending) void submitAuth(new FormData(event.currentTarget));}}>
         <button type="button" className="close" aria-label="Zatvori prijavu" onClick={()=>setShowAuth(false)}>×</button>
-        <h2>{authMode==="signup"?"Otvori račun":"Dobro došao natrag"}</h2>
-        <p>Prijavi se ili izradi korisnički račun na PosloviHR-u.</p>
+        <h2>{authMode==="login"?"Dobro došao natrag":registrationType==="employer"?"Registracija poslodavca":"Registracija tražitelja posla"}</h2>
+        <p>{authMode==="login"?"Prijava za sve korisničke račune.":registrationType==="employer"?"Izradi račun kontakt osobe i pošalji tvrtku na provjeru. Objavljivanje oglasa dostupno je nakon odobrenja administratora.":"Izradi račun i pronađi posao prema svojim uvjetima."}</p>
+        {authMode==="signup"&&<div className="registrationChoice" aria-label="Vrsta registracije">
+          <button type="button" className="btn outline" aria-pressed={registrationType==="job_seeker"} disabled={authPending} onClick={()=>{setRegistrationType("job_seeker");setAuthMessage(null)}}>Tražitelj posla</button>
+          <button type="button" className="btn outline" aria-pressed={registrationType==="employer"} disabled={authPending} onClick={()=>{setRegistrationType("employer");setAuthMessage(null)}}>Poslodavac</button>
+        </div>}
         {authMode==="signup"&&<>
           <label htmlFor="auth-first-name">Ime</label>
           <input id="auth-first-name" name="first_name" autoComplete="given-name" required maxLength={100}/>
           <label htmlFor="auth-last-name">Prezime</label>
           <input id="auth-last-name" name="last_name" autoComplete="family-name" required maxLength={100}/>
+        </>}
+        {authMode==="signup"&&registrationType==="employer"&&<>
+          <label htmlFor="auth-company">Naziv tvrtke</label>
+          <input id="auth-company" name="company_name" autoComplete="organization" required minLength={2} maxLength={200}/>
         </>}
         <label htmlFor="auth-email">E-mail</label>
         <input id="auth-email" name="email" type="email" autoComplete="email" required placeholder="E-mail adresa"/>

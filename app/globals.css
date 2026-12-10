@@ -7,3 +7,5 @@
 .modal{max-height:calc(100dvh - 36px);overflow-y:auto}.modal label{font-size:13px;font-weight:600}.modal button:disabled{opacity:.65;cursor:wait}
 
 .accountForm{display:flex;flex-direction:column;gap:12px}.accountJob,.reviewActions{display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap}.accountJob{padding:12px 0;border-bottom:1px solid var(--line)}.adminPage{padding-top:32px;padding-bottom:48px}.reviewCard{padding:22px;border:1px solid var(--line);border-radius:14px;background:white;margin:20px 0;overflow-wrap:anywhere}.reviewCard textarea{display:block;width:100%;min-height:80px;margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:8px}.jobDescription{white-space:pre-wrap}.reviewCard p{line-height:1.6}.navActions{flex-wrap:wrap}
+
+.registrationChoice{display:flex;gap:8px;flex-wrap:wrap}.registrationChoice button{flex:1}.registrationChoice button[aria-pressed="true"]{border-color:var(--blue,#2563eb);background:#eff6ff}

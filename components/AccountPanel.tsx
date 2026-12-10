@@ -42,7 +42,7 @@ export default function AccountPanel({onPost}:{onPost:()=>void}) {
   return <>
     {account?.profile.role==="employer"&&<button className="btn ghost" onClick={onPost}>Objavi oglas</button>}
     {account?.profile.role==="admin"&&<Link className="btn outline" href="/admin">Administracija</Link>}
-    <button className="btn outline" onClick={()=>{setOpen(true);void load()}}>{account?.profile.role==="job_seeker"?"Postani poslodavac":"Moj račun"}</button>
+    <button className="btn outline" onClick={()=>{setOpen(true);void load()}}>{account?.profile.role==="job_seeker"?(account.request?.status==="pending"?"Zahtjev poslodavca":"Postani poslodavac"):"Moj račun"}</button>
     {open&&<div className="modalBackdrop"><section className="modal wide" aria-label="Moj račun">
       <button className="close" aria-label="Zatvori račun" onClick={()=>setOpen(false)}>×</button>
       <h2>Moj račun</h2>

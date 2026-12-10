@@ -177,5 +177,15 @@ select pg_temp.ok((select count(*)=0 from public.job_reviews),'candidate cannot 
 select pg_temp.denied($$insert into public.job_reviews(job_id,reviewer_id,approved) values('10000000-0000-0000-0000-000000000004',auth.uid(),true)$$,'42501','client cannot forge audit');
 reset role;
 select pg_temp.ok((select count(*)=8 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and c.relrowsecurity),'all eight tables have RLS');
+insert into auth.users(id,raw_user_meta_data) values
+ ('00000000-0000-0000-0000-000000000010','{"account_type":"employer","company_name":"  Demo signup company  ","full_name":"Nikola Đurić","role":"admin"}'),
+ ('00000000-0000-0000-0000-000000000011','{"account_type":"job_seeker","full_name":"Ana Novak","role":"employer"}');
+select pg_temp.ok((select role='job_seeker' and full_name='Nikola Đurić' from public.profiles where id='00000000-0000-0000-0000-000000000010'),'employer signup never promotes account');
+select pg_temp.ok((select company_name='Demo signup company' and status='pending' and reviewed_by is null from public.employer_account_requests where user_id='00000000-0000-0000-0000-000000000010'),'employer signup creates pending request');
+select pg_temp.ok((select role='job_seeker' and full_name='Ana Novak' from public.profiles where id='00000000-0000-0000-0000-000000000011'),'candidate signup preserves safe role');
+select pg_temp.ok((select count(*)=0 from public.employer_account_requests where user_id='00000000-0000-0000-0000-000000000011'),'candidate signup does not request employer access');
+select pg_temp.denied($$insert into auth.users(id,raw_user_meta_data) values('00000000-0000-0000-0000-000000000012','{"account_type":"employer","company_name":" "}')$$,'22023','employer signup requires company');
+select pg_temp.ok((select count(*)=0 from auth.users where id='00000000-0000-0000-0000-000000000012'),'invalid signup rolls back auth user');
+select pg_temp.ok((select count(*)=0 from public.profiles where id='00000000-0000-0000-0000-000000000012'),'invalid signup rolls back profile');
 select count(*) as passed_checks from results;
 rollback;

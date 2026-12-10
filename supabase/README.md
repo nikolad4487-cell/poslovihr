@@ -87,3 +87,16 @@ npm run test:api
 Testovi baze pokrivaju stvarni izolirani PostgreSQL/RLS, uključujući moderaciju. HTTP testovi pokreću privremeni Next server i lokalnu simulaciju Supabasea te provjeravaju autentifikaciju, uloge, validaciju, podmetanje recenzenta, zabranu zahtjeva s drugog origina i ponašanje bez serverskog ključa. Ne koriste udaljenu bazu ni stvarne tajne. Ne pokretati paralelno s buildom ili drugim dev procesom iz istog checkouta jer dijele `.next`.
 
 Lokalni testovi nisu potvrda da su migracija, ključ i prvi administrator postavljeni na Vercelu/Supabaseu. Na stvarnom projektu još treba potvrditi cijeli postupak testnim računima. SMTP, stvarni dokumenti tvrtki i produkcijska autentifikacija nisu obuhvaćeni simulacijom.
+
+
+## Odvojene registracije
+
+Na početnoj stranici „Tražim posao” otvara registraciju za sve tražitelje posla, a „Za poslodavce” registraciju kontakt osobe tvrtke. Obje traže ime, prezime, e-mail, lozinku i potvrdu lozinke. Poslodavac unosi i naziv tvrtke. „Prijava” je zajednička za sve postojeće račune.
+
+Za automatsko stvaranje poslodavačkog zahtjeva potrebno je jednom primijeniti **samo novu** migraciju `migrations/20261210190000_registration_intent.sql`, nakon prethodnih migracija. Ona zamjenjuje postojeću funkciju triggera; ne briše tablice ili korisnike i ne mijenja postojeće uloge. Nemoj ponovno pokretati shemu ili ranije migracije.
+
+`account_type` iz registracijskih metapodataka predstavlja samo namjeru. Svaki novi profil i dalje dobiva `job_seeker`, bez obzira na poslanu ulogu. Za `account_type=employer` trigger u istoj transakciji stvara pending zahtjev uz provjeren naziv tvrtke. Neispravan naziv prekida registraciju bez djelomično stvorenog profila. Samo postojeći administratorski postupak može odobriti zahtjev i dodijeliti employer ovlasti. Naknadna promjena korisničkih metapodataka ne mijenja ulogu.
+
+Ako Supabase traži potvrdu e-maila, obrazac prikazuje upute za potvrdu i ne tvrdi da je korisnik prijavljen. Nakon stvaranja sesije obrazac se zatvara, a poslodavcu se prikazuje status zahtjeva. Ovi obrasci ne potvrđuju automatski identitet ili pravni status tvrtke.
+
+Lokalne provjere nakon ove izmjene: 78 PostgreSQL provjera te provjere obrazaca u pregledniku sa simuliranim Supabase odgovorima. Udaljena migracija i prava registracija na hostingu provjeravaju se zasebno.
