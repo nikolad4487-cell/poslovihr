@@ -27,7 +27,9 @@ Prazne procesne varijable privremeno nadjačavaju `.env.local`; sama datoteka os
 - responzivna početna stranica na hrvatskom jeziku
 - pretraživanje demonstracijskih i objavljenih oglasa
 - filteri po lokaciji, kategoriji i satima rada
-- registracija i prijava e-mailom/lozinkom
+- registracija s imenom, prezimenom, e-mailom, lozinkom i potvrdom lozinke; prijava e-mailom/lozinkom
+- prikaz imena i prezimena nakon prijave i zatvaranje obrasca nakon stvaranja sesije
+- dopuna imena i prezimena za postojeće račune preko gumba „Dodaj ime i prezime”
 - obrazac za poslodavce; novi oglasi ulaze u status `pending`
 - Supabase SQL shema s profilima, oglasima, favoritima, prijavama i pretplatama
 - osnovna Row Level Security pravila

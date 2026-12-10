@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { Search, MapPin, Clock3, BriefcaseBusiness, UserRound, Plus, LogOut } from "lucide-react";
 
@@ -10,6 +11,11 @@ type Job = {
   employment_type: string; work_mode: string; category: string; description: string;
   source_type: string; source_url: string | null; created_at: string;
 };
+
+function accountFromUser(user: User) {
+  const name = user.user_metadata?.full_name;
+  return { id: user.id, fullName: typeof name === "string" ? name.trim() : "" };
+}
 
 const demoJobs: Job[] = [
   { id:"demo-1", title:"Administrativni djelatnik", company_name:"Primjer tvrtke", city:"Zagreb", hours_per_day:4, salary_min:650, salary_max:800, employment_type:"Ugovor o radu", work_mode:"U uredu", category:"Administracija", description:"Demonstracijski oglas. Nije stvarna ponuda za posao.", source_type:"platform", source_url:null, created_at:new Date().toISOString() },
@@ -23,10 +29,15 @@ export default function JobBoard() {
   const [city, setCity] = useState("Sve lokacije");
   const [hours, setHours] = useState("Sve");
   const [category, setCategory] = useState("Sve kategorije");
-  const [user, setUser] = useState<{id:string; email?:string} | null>(null);
+  const [user, setUser] = useState<{id:string; fullName:string} | null>(null);
   const [showAuth, setShowAuth] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [profilePending, setProfilePending] = useState(false);
   const [showPost, setShowPost] = useState(false);
   const [authMode, setAuthMode] = useState<"login"|"signup">("signup");
+  const [authPending, setAuthPending] = useState(false);
+  const [authMessage, setAuthMessage] = useState<{text:string; error:boolean} | null>(null);
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -37,8 +48,20 @@ export default function JobBoard() {
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
     let active = true;
-    supabase.auth.getUser().then(({data}) => { if (active) setUser(data.user ? {id:data.user.id,email:data.user.email ?? undefined} : null); });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ? {id:session.user.id,email:session.user.email ?? undefined} : null));
+    let authVersion = 0;
+    supabase.auth.getUser().then(({data}) => {
+      if (active && authVersion === 0) setUser(data.user ? accountFromUser(data.user) : null);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      authVersion++;
+      setUser(current => {
+        if (!session?.user) return null;
+        const account = accountFromUser(session.user);
+        return current?.id === account.id ? {...account, fullName:current.fullName || account.fullName} : account;
+      });
+      if (event === "SIGNED_IN" && session) setShowAuth(false);
+    });
     supabase.from("jobs").select("*").eq("status","published").order("created_at",{ascending:false}).then(({data,error}) => {
       if (!active) return;
       if (!error && data) setJobs(data as Job[]);
@@ -46,6 +69,20 @@ export default function JobBoard() {
     });
     return () => { active = false; listener.subscription.unsubscribe(); };
   }, [supabase]);
+
+  const userId = user?.id;
+  useEffect(() => {
+    if (!supabase || !userId) return;
+    let active = true;
+    // Outside the auth callback to avoid blocking Supabase's auth lock.
+    supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle().then(({data}) => {
+      const name = data?.full_name;
+      if (active && typeof name === "string" && name.trim()) {
+        setUser(current => current?.id === userId ? {...current, fullName:name.trim()} : current);
+      }
+    });
+    return () => { active = false; };
+  }, [supabase, userId]);
 
   const filtered = jobs.filter(j =>
     [j.title,j.company_name,j.city ?? "",j.category].join(" ").toLowerCase().includes(query.toLowerCase()) &&
@@ -55,14 +92,65 @@ export default function JobBoard() {
   );
 
   async function submitAuth(form: FormData) {
-    if (!supabase) return setNotice("Prvo poveži Supabase prema uputama u README datoteci.");
-    const email = String(form.get("email") || "");
+    setAuthMessage(null);
+    if (!supabase) {
+      setAuthMessage({text:"Prvo poveži Supabase prema uputama u README datoteci.", error:true});
+      return;
+    }
+    const email = String(form.get("email") || "").trim();
     const password = String(form.get("password") || "");
-    const result = authMode === "signup"
-      ? await supabase.auth.signUp({email,password})
-      : await supabase.auth.signInWithPassword({email,password});
-    if (result.error) setNotice(result.error.message);
-    else setNotice(authMode === "signup" ? "Registracija je zaprimljena. Provjeri e-poštu ako je potvrda uključena." : "Uspješna prijava.");
+    const firstName = String(form.get("first_name") || "").trim();
+    const lastName = String(form.get("last_name") || "").trim();
+    if (authMode === "signup") {
+      if (!firstName || !lastName) {
+        setAuthMessage({text:"Unesi ime i prezime.", error:true});
+        return;
+      }
+      if (password !== String(form.get("password_confirm") || "")) {
+        setAuthMessage({text:"Lozinke se ne podudaraju.", error:true});
+        return;
+      }
+    }
+    setAuthPending(true);
+    try {
+      const result = authMode === "signup"
+        ? await supabase.auth.signUp({email,password,options:{data:{
+          first_name:firstName, last_name:lastName, full_name:`${firstName} ${lastName}`
+        }}})
+        : await supabase.auth.signInWithPassword({email,password});
+      if (result.error) {
+        setAuthMessage({text:result.error.message, error:true});
+      } else if (result.data.session) {
+        setUser(accountFromUser(result.data.session.user));
+        setShowAuth(false);
+        setNotice("Uspješna prijava.");
+      } else {
+        setAuthMessage({text:"Registracija je zaprimljena. Provjeri e-poštu za potvrdu računa, zatim se prijavi.", error:false});
+      }
+    } catch {
+      setAuthMessage({text:"Povezivanje nije uspjelo. Pokušaj ponovno.", error:true});
+    } finally {
+      setAuthPending(false);
+    }
+  }
+
+  async function saveName(form: FormData) {
+    if (!supabase || !user) return;
+    const firstName = String(form.get("first_name") || "").trim();
+    const lastName = String(form.get("last_name") || "").trim();
+    if (!firstName || !lastName) { setProfileError("Unesi ime i prezime."); return; }
+    const accountId = user.id;
+    setProfilePending(true);
+    setProfileError("");
+    try {
+      const fullName = `${firstName} ${lastName}`;
+      const {data,error} = await supabase.from("profiles").update({full_name:fullName}).eq("id",accountId).select("full_name").maybeSingle();
+      if (error || !data) { setProfileError("Ime nije spremljeno. Pokušaj ponovno."); return; }
+      setUser(current => current?.id === accountId ? {...current, fullName:data.full_name} : current);
+      setShowProfile(false);
+      setNotice("Ime i prezime su spremljeni.");
+    } catch { setProfileError("Povezivanje nije uspjelo. Pokušaj ponovno."); }
+    finally { setProfilePending(false); }
   }
 
   async function submitJob(form: FormData) {
@@ -96,8 +184,8 @@ export default function JobBoard() {
     <header className="nav">
       <a className="brand" href="#"><span className="brandIcon"><BriefcaseBusiness size={22}/></span>Poslovi<span>HR</span></a>
       <div className="navActions">
-        {user ? <><span className="userEmail">{user.email}</span><button className="btn ghost" onClick={()=>setShowPost(true)}><Plus size={16}/> Objavi oglas</button><button className="iconBtn" onClick={logout} aria-label="Odjava"><LogOut size={18}/></button></> :
-          <button className="btn outline" onClick={()=>setShowAuth(true)}><UserRound size={16}/> Prijava / Registracija</button>}
+        {user ? <><span className="userEmail">{user.fullName || <button className="linkButton" onClick={()=>{setProfileError("");setShowProfile(true)}}>Dodaj ime i prezime</button>}</span><button className="btn ghost" onClick={()=>setShowPost(true)}><Plus size={16}/> Objavi oglas</button><button className="iconBtn" onClick={logout} aria-label="Odjava"><LogOut size={18}/></button></> :
+          <button className="btn outline" onClick={()=>{setAuthMessage(null);setShowAuth(true)}}><UserRound size={16}/> Prijava / Registracija</button>}
       </div>
     </header>
 
@@ -139,7 +227,42 @@ export default function JobBoard() {
     <footer>© {new Date().getFullYear()} PosloviHR · Pronađi posao koji odgovara tvom životu.</footer>
 
     {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice("")}>×</button></div>}
-    {showAuth&&<div className="modalBackdrop"><form className="modal" action={submitAuth}><button type="button" className="close" onClick={()=>setShowAuth(false)}>×</button><h2>{authMode==="signup"?"Otvori račun":"Dobro došao natrag"}</h2><p>Prijavi se ili izradi korisnički račun na PosloviHR-u.</p><input name="email" type="email" required placeholder="E-mail adresa"/><input name="password" type="password" minLength={8} required placeholder="Lozinka (najmanje 8 znakova)"/><button className="btn primary">{authMode==="signup"?"Registriraj se":"Prijavi se"}</button><button type="button" className="linkButton" onClick={()=>setAuthMode(authMode==="signup"?"login":"signup")}>{authMode==="signup"?"Već imaš račun? Prijava":"Nemaš račun? Registracija"}</button></form></div>}
+    {showAuth&&<div className="modalBackdrop">
+      <form className="modal" onSubmit={event=>{event.preventDefault(); if (!authPending) void submitAuth(new FormData(event.currentTarget));}}>
+        <button type="button" className="close" aria-label="Zatvori prijavu" onClick={()=>setShowAuth(false)}>×</button>
+        <h2>{authMode==="signup"?"Otvori račun":"Dobro došao natrag"}</h2>
+        <p>Prijavi se ili izradi korisnički račun na PosloviHR-u.</p>
+        {authMode==="signup"&&<>
+          <label htmlFor="auth-first-name">Ime</label>
+          <input id="auth-first-name" name="first_name" autoComplete="given-name" required maxLength={100}/>
+          <label htmlFor="auth-last-name">Prezime</label>
+          <input id="auth-last-name" name="last_name" autoComplete="family-name" required maxLength={100}/>
+        </>}
+        <label htmlFor="auth-email">E-mail</label>
+        <input id="auth-email" name="email" type="email" autoComplete="email" required placeholder="E-mail adresa"/>
+        <label htmlFor="auth-password">Lozinka</label>
+        <input id="auth-password" name="password" type="password" autoComplete={authMode==="signup"?"new-password":"current-password"} minLength={authMode==="signup"?8:undefined} required placeholder="Lozinka"/>
+        {authMode==="signup"&&<>
+          <label htmlFor="auth-confirm">Potvrda lozinke</label>
+          <input id="auth-confirm" name="password_confirm" type="password" autoComplete="new-password" minLength={8} required/>
+        </>}
+        {authMessage&&<p role={authMessage.error?"alert":"status"}>{authMessage.text}</p>}
+        <button className="btn primary" disabled={authPending}>{authPending?"Pričekaj…":authMode==="signup"?"Registriraj se":"Prijavi se"}</button>
+        <button type="button" className="linkButton" disabled={authPending} onClick={()=>{setAuthMessage(null);setAuthMode(authMode==="signup"?"login":"signup")}}>{authMode==="signup"?"Već imaš račun? Prijava":"Nemaš račun? Registracija"}</button>
+      </form>
+    </div>}
+    {showProfile&&user&&<div className="modalBackdrop">
+      <form className="modal" onSubmit={event=>{event.preventDefault(); if (!profilePending) void saveName(new FormData(event.currentTarget));}}>
+        <button type="button" className="close" aria-label="Zatvori profil" onClick={()=>setShowProfile(false)}>×</button>
+        <h2>Dodaj ime i prezime</h2>
+        <label htmlFor="profile-first-name">Ime</label>
+        <input id="profile-first-name" name="first_name" autoComplete="given-name" required maxLength={100}/>
+        <label htmlFor="profile-last-name">Prezime</label>
+        <input id="profile-last-name" name="last_name" autoComplete="family-name" required maxLength={100}/>
+        {profileError&&<p role="alert">{profileError}</p>}
+        <button className="btn primary" disabled={profilePending}>{profilePending?"Spremanje…":"Spremi ime i prezime"}</button>
+      </form>
+    </div>}
     {showPost&&<div className="modalBackdrop"><form className="modal wide" action={submitJob}><button type="button" className="close" onClick={()=>setShowPost(false)}>×</button><h2>Objavi oglas za posao</h2><p>Oglas će biti poslan administratoru na provjeru prije objave.</p><div className="formGrid"><input name="title" required placeholder="Naziv radnog mjesta"/><input name="company" required placeholder="Naziv tvrtke"/><input name="city" placeholder="Grad"/><input name="hours" type="number" min="1" max="12" placeholder="Sati dnevno"/><input name="salary_min" type="number" min="0" placeholder="Minimalna plaća (€)"/><input name="salary_max" type="number" min="0" placeholder="Maksimalna plaća (€)"/><select name="category"><option>Administracija</option><option>Trgovina</option><option>Ugostiteljstvo</option><option>IT</option><option>Ostalo</option></select><select name="work_mode"><option>Na lokaciji</option><option>Hibridno</option><option>Rad od kuće</option></select></div><textarea name="description" required placeholder="Opis posla, uvjeti i način prijave"/><button className="btn primary">Pošalji oglas na provjeru</button></form></div>}
   </main>;
 }
